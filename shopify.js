@@ -1,7 +1,9 @@
 import 'dotenv/config';
+import { realpathSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 const { SHOPIFY_STORE, SHOPIFY_ACCESS_TOKEN } = process.env;
-const ENDPOINT = `https://${SHOPIFY_STORE}/admin/api/2024-10/graphql.json`;
+const ENDPOINT = `https://${SHOPIFY_STORE}/admin/api/2026-10/graphql.json`;
 
 if (!SHOPIFY_ACCESS_TOKEN) {
   console.error('No access token found. Run: node auth.js');
@@ -57,23 +59,39 @@ async function listProducts() {
 
 async function createProduct(title, price) {
   const data = await query(`
-    mutation($input: ProductInput!) {
-      productCreate(input: $input) {
-        product { id title }
+    mutation($product: ProductCreateInput!) {
+      productCreate(product: $product) {
+        product {
+          id
+          title
+          variants(first: 1) { nodes { id } }
+        }
+        userErrors { field message }
+      }
+    }
+  `, { product: { title } });
+  const result = data.productCreate;
+  if (result.userErrors.length) {
+    console.error('Errors:', result.userErrors);
+    return;
+  }
+  const { product } = result;
+  console.log(`Created: ${product.title} (${product.id})`);
+
+  // productCreate can't set a price, so set it on the default variant it creates
+  const priceData = await query(`
+    mutation($productId: ID!, $variants: [ProductVariantsBulkInput!]!) {
+      productVariantsBulkUpdate(productId: $productId, variants: $variants) {
         userErrors { field message }
       }
     }
   `, {
-    input: {
-      title,
-      variants: [{ price }],
-    },
+    productId: product.id,
+    variants: [{ id: product.variants.nodes[0].id, price }],
   });
-  const result = data.productCreate;
-  if (result.userErrors.length) {
-    console.error('Errors:', result.userErrors);
-  } else {
-    console.log(`Created: ${result.product.title} (${result.product.id})`);
+  const priceErrors = priceData.productVariantsBulkUpdate.userErrors;
+  if (priceErrors.length) {
+    console.error('Product created, but setting the price failed:', priceErrors);
   }
 }
 
@@ -185,8 +203,11 @@ const commands = {
   },
 };
 
+// Only run the CLI when called directly, not when query() is imported
+const isMain = process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url);
 const cmd = commands[resource]?.[action];
-if (!cmd) {
+
+if (isMain && !cmd) {
   console.log(`
 Usage:
   node shopify.js products list
@@ -199,4 +220,4 @@ Usage:
   process.exit(0);
 }
 
-cmd();
+if (isMain) cmd();

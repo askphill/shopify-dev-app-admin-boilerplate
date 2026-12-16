@@ -108,16 +108,18 @@ With variables:
 
 ```js
 const data = await query(`
-  mutation($input: ProductInput!) {
-    productCreate(input: $input) {
+  mutation($product: ProductCreateInput!) {
+    productCreate(product: $product) {
       product { id title }
       userErrors { field message }
     }
   }
 `, {
-  input: { title: 'New Product', variants: [{ price: '29.99' }] },
+  product: { title: 'New Product', vendor: 'Ask Phill' },
 });
 ```
+
+`productCreate` can't set prices. Use `productVariantsBulkUpdate` on the default variant afterwards, as `createProduct()` in `shopify.js` does.
 
 ### Paginated queries
 
