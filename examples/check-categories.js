@@ -20,14 +20,14 @@ while (hasNext) {
         id
         title
         productType
-        productCategory { productTaxonomyNode { id name } }
+        category { id name }
       }
     }
   }`);
 
   for (const p of data.products.nodes) {
     total++;
-    const catName = p.productCategory?.productTaxonomyNode?.name;
+    const catName = p.category?.name;
     if (!catName || catName === 'Uncategorized') {
       uncategorized.push({
         title: p.title,
